@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import { useLocalParticipant, useRemoteParticipants, useConnectionState } from '@livekit/components-react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocalParticipant, useRemoteParticipants, useConnectionState, useRoomContext } from '@livekit/components-react';
 import { ConnectionState } from 'livekit-client';
 import { AiTile } from './AiTile';
 import { CandidateTile } from './CandidateTile';
 
 interface Props {
+  interviewId: string;
   onEnd: () => void;
 }
 
@@ -26,19 +27,38 @@ function MicOffIcon() {
   );
 }
 
-export function InterviewUI({ onEnd }: Props) {
+export function InterviewUI({ interviewId, onEnd }: Props) {
   const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
   const remoteParticipants = useRemoteParticipants();
   const connectionState = useConnectionState();
+  const room = useRoomContext();
   const hasConnected = useRef(false);
+  const aiWasPresent = useRef(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
 
   const ai = remoteParticipants.find((p) => p.identity === 'ai-interviewer');
   const aiSpeaking = ai?.isSpeaking ?? false;
 
+  async function handleEndCall() {
+    if (!confirmEnd) { setConfirmEnd(true); return; }
+    await fetch(`${process.env.NEXT_PUBLIC_API_URL}/join/${interviewId}/end`, { method: 'POST' });
+    room.disconnect();
+  }
+
+  // End screen when candidate's own connection drops
   useEffect(() => {
     if (connectionState === ConnectionState.Connected) hasConnected.current = true;
     if (connectionState === ConnectionState.Disconnected && hasConnected.current) onEnd();
   }, [connectionState, onEnd]);
+
+  // End screen when AI disconnects (interview ended by agent)
+  useEffect(() => {
+    if (ai) {
+      aiWasPresent.current = true;
+    } else if (aiWasPresent.current && connectionState === ConnectionState.Connected) {
+      onEnd();
+    }
+  }, [ai, connectionState, onEnd]);
 
   return (
     <div className="iv-layout">
@@ -58,6 +78,21 @@ export function InterviewUI({ onEnd }: Props) {
         >
           {isMicrophoneEnabled ? <MicOnIcon /> : <MicOffIcon />}
           {isMicrophoneEnabled ? 'Mute' : 'Unmute'}
+        </button>
+
+        <button
+          onClick={handleEndCall}
+          onBlur={() => setConfirmEnd(false)}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${
+            confirmEnd
+              ? 'bg-red-500 hover:bg-red-400 text-white'
+              : 'bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200'
+          }`}
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.12.37 2.33.57 3.58.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.58a1 1 0 0 1-.24 1.01L6.62 10.79z"/>
+          </svg>
+          {confirmEnd ? 'Tap again to end' : 'End Call'}
         </button>
       </div>
 

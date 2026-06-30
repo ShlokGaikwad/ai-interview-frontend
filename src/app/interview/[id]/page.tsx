@@ -63,7 +63,7 @@ function InterviewRoom() {
       connect={true}
     >
       <RoomAudioRenderer />
-      <InterviewUI onEnd={() => setStage('ended')} />
+      <InterviewUI interviewId={id} onEnd={() => setStage('ended')} />
     </LiveKitRoom>
   );
 }
