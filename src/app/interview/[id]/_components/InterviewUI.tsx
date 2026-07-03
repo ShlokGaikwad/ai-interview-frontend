@@ -5,6 +5,7 @@ import { useLocalParticipant, useRemoteParticipants, useConnectionState, useRoom
 import { ConnectionState } from 'livekit-client';
 import { AiTile } from './AiTile';
 import { CandidateTile } from './CandidateTile';
+import { DeviceControls } from './DeviceControls';
 
 interface Props {
   interviewId: string;
@@ -27,6 +28,12 @@ function MicOffIcon() {
   );
 }
 
+function formatDuration(totalSeconds: number): string {
+  const m = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
+  const s = (totalSeconds % 60).toString().padStart(2, '0');
+  return `${m}:${s}`;
+}
+
 export function InterviewUI({ interviewId, onEnd }: Props) {
   const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
   const remoteParticipants = useRemoteParticipants();
@@ -36,8 +43,23 @@ export function InterviewUI({ interviewId, onEnd }: Props) {
   const aiWasPresent = useRef(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
 
+  // Display-only call timer — starts when the candidate joins. Not persisted anywhere.
+  const [elapsed, setElapsed] = useState(0);
+  const startTimeRef = useRef<number | null>(null);
+
   const ai = remoteParticipants.find((p) => p.identity === 'ai-interviewer');
   const aiSpeaking = ai?.isSpeaking ?? false;
+
+  useEffect(() => {
+    if (connectionState !== ConnectionState.Connected) return;
+    if (startTimeRef.current === null) startTimeRef.current = Date.now();
+    const id = setInterval(() => {
+      if (startTimeRef.current !== null) {
+        setElapsed(Math.floor((Date.now() - startTimeRef.current) / 1000));
+      }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [connectionState]);
 
   async function handleEndCall() {
     if (!confirmEnd) { setConfirmEnd(true); return; }
@@ -67,6 +89,13 @@ export function InterviewUI({ interviewId, onEnd }: Props) {
         <CandidateTile />
       </div>
 
+      {connectionState === ConnectionState.Connected && (
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-zinc-800/60 border border-zinc-700 text-zinc-300 text-sm font-mono tabular-nums">
+          <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+          {formatDuration(elapsed)}
+        </div>
+      )}
+
       <div className="flex items-center gap-3">
         <button
           onClick={() => localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled)}
@@ -79,6 +108,8 @@ export function InterviewUI({ interviewId, onEnd }: Props) {
           {isMicrophoneEnabled ? <MicOnIcon /> : <MicOffIcon />}
           {isMicrophoneEnabled ? 'Mute' : 'Unmute'}
         </button>
+
+        <DeviceControls />
 
         <button
           onClick={handleEndCall}
