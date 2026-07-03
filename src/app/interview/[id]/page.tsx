@@ -61,6 +61,13 @@ function InterviewRoom() {
       audio={true}
       video={true}
       connect={true}
+      options={{
+        audioCaptureDefaults: {
+          echoCancellation: true,   // strip the AI's voice from the mic (helps without earphones)
+          noiseSuppression: true,   // cut background noise
+          autoGainControl: true,    // boost quiet speech so the mic is heard on the candidate's turn
+        },
+      }}
     >
       <RoomAudioRenderer />
       <InterviewUI interviewId={id} onEnd={() => setStage('ended')} />
